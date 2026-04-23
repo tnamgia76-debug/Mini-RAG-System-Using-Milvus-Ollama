@@ -11,10 +11,8 @@ def normalize_text(text: str) -> str:
 
 def split_into_sentences(text: str):
     text = normalize_text(text)
-    # tách câu đơn giản theo . ! ?
     sentences = re.split(r'(?<=[.!?])\s+', text)
-    sentences = [s.strip() for s in sentences if s.strip()]
-    return sentences
+    return [s.strip() for s in sentences if s.strip()]
 
 def build_sentence_chunks(text: str, chunk_size: int = CHUNK_SIZE, overlap_sentences: int = 2):
     sentences = split_into_sentences(text)
@@ -33,7 +31,6 @@ def build_sentence_chunks(text: str, chunk_size: int = CHUNK_SIZE, overlap_sente
             if current_chunk:
                 chunks.append(" ".join(current_chunk))
 
-            # overlap bằng vài câu cuối
             overlap = current_chunk[-overlap_sentences:] if len(current_chunk) >= overlap_sentences else current_chunk[:]
             current_chunk = overlap + [sent]
             current_len = sum(len(x) + 1 for x in current_chunk)
@@ -51,7 +48,7 @@ def build_chunks():
     for item in pages:
         page_num = item["page"]
         page_text = item["text"]
-        page_chunks = build_sentence_chunks(page_text, chunk_size=800, overlap_sentences=2)
+        page_chunks = build_sentence_chunks(page_text, chunk_size=CHUNK_SIZE, overlap_sentences=2)
 
         for ch in page_chunks:
             rows.append({

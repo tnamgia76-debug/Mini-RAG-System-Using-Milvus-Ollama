@@ -8,9 +8,8 @@ from config import (
     MODEL_NAME,
     MILVUS_URI,
     COLLECTION_NAME,
-    TOP_K
+    TOP_K,
 )
-
 
 def load_chunks(jsonl_path: str = CHUNK_JSONL_PATH):
     rows = []
@@ -19,13 +18,16 @@ def load_chunks(jsonl_path: str = CHUNK_JSONL_PATH):
             rows.append(json.loads(line))
     return rows
 
-
 chunks = load_chunks()
 embeddings = np.load(EMBEDDING_NPY_PATH)
 model = SentenceTransformer(MODEL_NAME)
-
 client = MilvusClient(uri=MILVUS_URI)
 
+def collection_exists() -> bool:
+    try:
+        return client.has_collection(collection_name=COLLECTION_NAME)
+    except Exception:
+        return False
 
 def recreate_collection():
     if client.has_collection(collection_name=COLLECTION_NAME):
@@ -48,22 +50,17 @@ def recreate_collection():
         schema=schema
     )
 
-
 def insert_data():
     data = []
     for i, item in enumerate(chunks):
         data.append({
             "id": int(item["id"]),
             "page": int(item["page"]),
-            "text": item["text"],
+            "text": str(item["text"]),
             "vector": embeddings[i].tolist()
         })
 
-    client.insert(
-        collection_name=COLLECTION_NAME,
-        data=data
-    )
-
+    client.insert(collection_name=COLLECTION_NAME, data=data)
 
 def create_hnsw_index():
     index_params = client.prepare_index_params()
@@ -72,10 +69,7 @@ def create_hnsw_index():
         index_type="HNSW",
         index_name="vector_index",
         metric_type="COSINE",
-        params={
-            "M": 32,
-            "efConstruction": 200
-        }
+        params={"M": 32, "efConstruction": 200}
     )
 
     client.create_index(
@@ -83,19 +77,18 @@ def create_hnsw_index():
         index_params=index_params
     )
 
-
 def load_collection():
     client.load_collection(collection_name=COLLECTION_NAME)
 
+def setup_collection(force_rebuild: bool = False):
+    if collection_exists() and not force_rebuild:
+        load_collection()
+        return
 
-def setup_collection():
     recreate_collection()
     insert_data()
     create_hnsw_index()
     load_collection()
-    print("Da setup xong collection voi HNSW.")
-    print("Tong so records:", len(chunks))
-
 
 def search_milvus(query: str, top_k: int = TOP_K, page_from=None, page_to=None):
     query_vec = model.encode([query], normalize_embeddings=True)[0]
@@ -111,24 +104,20 @@ def search_milvus(query: str, top_k: int = TOP_K, page_from=None, page_to=None):
         limit=top_k,
         output_fields=["page", "text"],
         filter=filter_expr,
-        search_params={
-            "params": {
-                "ef": 64
-            }
-        }
+        search_params={"params": {"ef": 64}}
     )
 
     hits = []
     for hit in results[0]:
         entity = hit["entity"]
         hits.append({
+            "id": int(hit["id"]),
             "score": float(hit["distance"]),
             "page": int(entity["page"]),
             "text": entity["text"]
         })
 
     return hits
-
 
 def get_collection_info():
     return {
@@ -139,7 +128,7 @@ def get_collection_info():
             {"name": "id", "type": "INT64", "role": "Primary Key"},
             {"name": "page", "type": "INT64", "role": "Metadata"},
             {"name": "text", "type": "VARCHAR", "role": "Payload"},
-            {"name": "vector", "type": f"FLOAT_VECTOR(dim={embeddings.shape[1]})", "role": "Embedding"}
+            {"name": "vector", "type": f"FLOAT_VECTOR(dim={embeddings.shape[1]})", "role": "Embedding"},
         ],
         "index": {
             "index_type": "HNSW",
@@ -150,15 +139,6 @@ def get_collection_info():
         }
     }
 
-
 if __name__ == "__main__":
-    setup_collection()
-
-    q = "Why do we need database?"
-    results = search_milvus(q, page_from=1, page_to=100)
-
-    print(f"Query: {q}\n")
-    for i, item in enumerate(results, start=1):
-        print(f"Top {i} | score={item['score']:.4f} | page={item['page']}")
-        print(item["text"])
-        print("-" * 80)
+    setup_collection(force_rebuild=True)
+    print("Milvus collection ready.")

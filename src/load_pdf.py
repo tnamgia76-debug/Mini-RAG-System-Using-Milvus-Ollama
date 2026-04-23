@@ -1,20 +1,19 @@
-import fitz  # PyMuPDF
+import fitz
 from config import PDF_PATH
 
 def clean_text(text: str) -> str:
     if not text:
         return ""
     replacements = {
-        "\ufb01": "fi",   # ligature fi
-        "\ufb02": "fl",   # ligature fl
-        "\u2013": "-",    # en dash
-        "\u2014": "-",    # em dash
+        "\ufb01": "fi",
+        "\ufb02": "fl",
+        "\u2013": "-",
+        "\u2014": "-",
         "\u2019": "'",
         "\u201c": '"',
         "\u201d": '"',
         "\xa0": " ",
-        "￿": "",
-        "�": "",          # fallback replacement char
+        "�": "",
     }
     for old, new in replacements.items():
         text = text.replace(old, new)
@@ -39,4 +38,5 @@ def load_pdf_pages(pdf_path: str = PDF_PATH):
 if __name__ == "__main__":
     pages = load_pdf_pages()
     print(f"So trang trich duoc text: {len(pages)}")
-    print(pages[0]["text"][:1500])
+    if pages:
+        print(pages[0]["text"][:1500])
